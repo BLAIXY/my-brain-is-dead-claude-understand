@@ -1,0 +1,17 @@
+{
+  "description": "Adds a reply-length instruction based on the local time",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/tired.mjs", "hook"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

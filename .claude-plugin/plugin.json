@@ -1,0 +1,10 @@
+{
+  "name": "my-brain-is-dead",
+  "version": "1.0.0",
+  "description": "Claude's replies get shorter as the night goes on. Same reasoning, fewer words. Hours, levels and wording are yours to change.",
+  "author": { "name": "BLAIXY" },
+  "homepage": "https://github.com/BLAIXY/my-brain-is-dead-claude-understand",
+  "repository": "https://github.com/BLAIXY/my-brain-is-dead-claude-understand",
+  "license": "MIT",
+  "keywords": ["concise", "tired", "night", "output", "hook"]
+}

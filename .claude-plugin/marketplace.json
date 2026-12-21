@@ -1,0 +1,12 @@
+{
+  "name": "my-brain-is-dead",
+  "owner": { "name": "BLAIXY" },
+  "description": "Replies that get shorter as you get more tired.",
+  "plugins": [
+    {
+      "name": "my-brain-is-dead",
+      "source": "./",
+      "description": "Claude's replies get shorter as the night goes on. Same reasoning, fewer words."
+    }
+  ]
+}
