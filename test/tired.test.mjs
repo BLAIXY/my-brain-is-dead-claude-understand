@@ -5,15 +5,17 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULTS, instruction, levelAt, loadSettings, readOverride, resolve } from '../scripts/tired.mjs';
+import {
+  DEFAULTS, clockIsTrusted, instruction, lastReset, levelAt, loadSettings, nonstopLevel, readOverride, resolve, trackActivity,
+} from '../scripts/tired.mjs';
 
 const at = (h, m = 0, day = 15) => new Date(2026, 0, day, h, m);
 const script = fileURLToPath(new URL('../scripts/tired.mjs', import.meta.url));
 
 function withDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'tired-'));
-  const run = (args, input = '') => execFileSync(process.execPath, [script, ...args], {
-    encoding: 'utf8', input, stdio: 'pipe', env: { ...process.env, CLAUDE_PLUGIN_DATA: dir },
+  const run = (args, input = '', TZ = 'Europe/Paris') => execFileSync(process.execPath, [script, ...args], {
+    encoding: 'utf8', input, stdio: 'pipe', env: { ...process.env, CLAUDE_PLUGIN_DATA: dir, TZ },
   });
   try { fn(dir, run); } finally { rmSync(dir, { recursive: true }); }
 }
@@ -49,6 +51,7 @@ test('wrong settings are refused', () => {
   const bad = [
     [], null, { hours: 1 }, { schedule: {} }, { schedule: { '25:00': 1 } }, { schedule: { '9:00': 1 } },
     { schedule: { '09:00': 7 } }, { schedule: { '09:00': '1' } }, { levels: { 0: 'x' } }, { levels: { 1: '' } }, { keep: 'x' },
+    { timezone: 'Paris' }, { timezone: 2 }, { nonstop: { 3: 9 } }, { nonstop: { x: 1 } }, { nonstop: { 0: 1 } }, { nonstop: 3 },
   ];
   for (const b of bad) assert.throws(() => resolve(b), Error, JSON.stringify(b));
 });
@@ -95,4 +98,51 @@ test('command line: save, show, reset', () => withDir((dir, run) => {
 test('a broken settings file falls back to the defaults and says so', () => withDir((dir, run) => {
   writeFileSync(join(dir, 'settings.json'), '{oops');
   assert.match(JSON.parse(run(['hook'])).systemMessage, /defaults in use/);
+}));
+
+test('timezone setting wins over the machine clock', () => {
+  const night = new Date('2026-01-15T14:45:00Z'); // 03:45 in Auckland, 09:45 in New York
+  const auckland = resolve({ timezone: 'Pacific/Auckland' });
+  assert.equal(levelAt(night, auckland), 4);
+  assert.equal(levelAt(night, resolve({ timezone: 'America/New_York' })), 0);
+  assert.equal(levelAt(new Date('2026-01-15T23:10:00Z'), resolve({ timezone: 'UTC' })), 1);
+  assert.equal(new Date(lastReset(night, auckland)).toISOString(), '2026-01-14T19:00:00.000Z');
+});
+
+test('a UTC machine needs a timezone', () => {
+  for (const zone of ['UTC', 'Etc/UTC', 'GMT']) assert.equal(clockIsTrusted(DEFAULTS, zone), false);
+  assert.equal(clockIsTrusted(DEFAULTS, 'Europe/London'), true);
+  assert.equal(clockIsTrusted({ timezone: 'UTC' }, 'UTC'), true);
+});
+
+test('on UTC: schedule off, one notice, on again once the timezone is set', () => withDir((dir, run) => {
+  const always = { schedule: { '00:00': 4 } };
+  run(['save', dir], JSON.stringify(always));
+  const first = JSON.parse(run(['hook'], '', 'UTC'));
+  assert.match(first.systemMessage, /on UTC/);
+  assert.equal(first.hookSpecificOutput, undefined);
+  assert.equal(run(['hook'], '', 'UTC'), '');
+  run(['save', dir], JSON.stringify({ ...always, timezone: 'Europe/Paris' }));
+  assert.match(run(['hook'], '', 'UTC'), /level 4/);
+}));
+
+test('hours without a break', () => withDir((dir) => {
+  const hour = 3600 * 1000;
+  let now = at(13).getTime();
+  assert.equal(trackActivity(dir, now), 0);
+  for (let i = 0; i < 6; i++) trackActivity(dir, now += hour / 2);
+  assert.equal(trackActivity(dir, now), 3 * hour);
+  assert.equal(trackActivity(dir, now + 0.75 * hour), 0); // a break starts over
+  assert.deepEqual([0, 2.9, 3, 4, 5.9, 6, 12].map((h) => nonstopLevel(h * hour)), [0, 0, 1, 2, 2, 3, 3]);
+  assert.equal(nonstopLevel(9 * hour, resolve({ nonstop: {} })), 0);
+}));
+
+test('a long stretch shortens replies in the daytime, and a manual level still wins', () => withDir((dir, run) => {
+  run(['save', dir], '{"schedule":{"00:00":0}}');
+  assert.equal(run(['hook']), '');
+  const now = Date.now();
+  writeFileSync(join(dir, 'activity.json'), JSON.stringify({ start: now - 4.5 * 3600 * 1000, last: now - 60000 }));
+  assert.match(run(['hook']), /level 2/);
+  run(['set', '0', dir]);
+  assert.equal(run(['hook']), '');
 }));

@@ -1,6 +1,6 @@
 ---
 name: tired
-description: Sets how short Claude's replies are right now, whatever the time. Use when the user says they are exhausted or can't read much ("my brain is dead", "too tired to read", "je suis crevé"), or asks to go back to normal length. For lasting changes to the hours or levels, use the customize skill.
+description: Sets how short Claude's replies are right now, whatever the time. Use when the user says they are exhausted or can't read much ("my brain is dead", "too tired to read", "je suis crevé"), or asks to go back to normal length. For lasting changes to the hours, timezone or levels, use the customize skill.
 argument-hint: "[level | auto]"
 allowed-tools: Bash(node *tired.mjs* set *)
 ---
